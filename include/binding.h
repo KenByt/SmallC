@@ -41,17 +41,18 @@ struct Symbol {
     struct MemAddress addr;
 };
 
-enum FuncStates {
-    FUNCTION_DECLARED, // FUNCTION_DECLARED and not FUNCTION_DEFINED means def is forward
-    FUNCTION_DEFINED // has index, etc
-};
-
 struct FunctionRef {
     const char* name;
-    enum FuncStates state;
     size_t index;
     size_t entry_offset; // enter at index + entry_offset
     size_t arrity;      // number of args
+    struct ASTNode* definition; // NULL until resolved
+};
+
+struct ForwardDecl {
+    enum ASTExpressionType type;
+    const char* name;
+    struct ASTNode* node;
 };
 
 typedef struct Vector FunctionTable;
@@ -69,6 +70,7 @@ struct BindContext {
     enum BindingMode mode;
     struct Vector* symbols;
     struct Vector* functions;
+    struct Vector* forward_decls;
 
     const char* scope_label;
 

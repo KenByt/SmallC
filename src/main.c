@@ -20,18 +20,13 @@ static struct ASTVariable* make_var(const char* name) {
 }
 
 int main(void) {
-    // --- Step 1. Define a simple Point class with two fields ---
-    struct ASTVariable* point_name = make_var("Point");
-    struct ASTNode* point_class = ast_make_class(point_name);
-
-    struct ASTClassDef* point_def = &point_class->expr.class_def;
-    struct ASTVariable* field_x = make_var("x");
-    struct ASTVariable* field_y = make_var("y");
-    vec_push(&point_def->fields, &field_x);
-    vec_push(&point_def->fields, &field_y);
+    // --- Step 1. Forward declare class Point ---
+    struct ASTVariable* point_decl_name = make_var("Point");
+    struct ASTNode* point_decl = ast_make_class(point_decl_name);
+    point_decl->flags |= AST_FLAG_FORWARD_DECL;
 
     // --- Step 2. Forward declare fn add(x, y); ---
-    Body add_decl_body = {0};
+    Body add_decl_body = (Body){0};
     struct ASTVariable* x_decl = make_var("x");
     struct ASTVariable* y_decl = make_var("y");
     struct ASTVariable** add_decl_params = malloc(2 * sizeof(struct ASTVariable*));
@@ -41,7 +36,17 @@ int main(void) {
     struct ASTNode* fn_add_decl = ast_make_function(fn_add_decl_name, add_decl_params, 2, add_decl_body);
     fn_add_decl->flags |= AST_FLAG_FORWARD_DECL;
 
-    // --- Step 3. Define fn add(x, y) { z = x + y; } ---
+    // --- Step 3. Define class Point with two fields ---
+    struct ASTVariable* point_name = make_var("Point");
+    struct ASTNode* point_class = ast_make_class(point_name);
+
+    struct ASTClassDef* point_def = &point_class->expr.class_def;
+    struct ASTVariable* field_x = make_var("x");
+    struct ASTVariable* field_y = make_var("y");
+    vec_push(&point_def->fields, &field_x);
+    vec_push(&point_def->fields, &field_y);
+
+    // --- Step 4. Define fn add(x, y) { z = x + y; } ---
     struct ASTVariable* x = make_var("x");
     struct ASTVariable* y = make_var("y");
     struct ASTVariable* z = make_var("z");
@@ -65,7 +70,7 @@ int main(void) {
     struct ASTVariable* fn_add_name = make_var("add");
     struct ASTNode* fn_add = ast_make_function(fn_add_name, params_add, 2, body_add);
 
-    // --- Step 4. Define fn main() that instantiates Point and uses add ---
+    // --- Step 5. Define fn main() that instantiates Point and uses add ---
     struct ASTVariable* a = make_var("a");
     struct ASTVariable* b = make_var("b");
 
@@ -106,18 +111,19 @@ int main(void) {
     struct ASTVariable* fn_main_name = make_var("main");
     struct ASTNode* fn_main = ast_make_function(fn_main_name, NULL, 0, body_main);
 
-    // --- Step 5. Create top-level ASTProgram ---
+    // --- Step 6. Create top-level ASTProgram ---
     ASTProgram program;
     vec_init(&program, sizeof(struct ASTNode*));
-    vec_push(&program, &point_class);
+    vec_push(&program, &point_decl);
     vec_push(&program, &fn_add_decl);
     vec_push(&program, &fn_main);
+    vec_push(&program, &point_class);
     vec_push(&program, &fn_add);
 
-    // --- Step 6. Run binder ---
+    // --- Step 7. Run binder ---
     struct BoundProgram bound = bind(&program);
 
-    // --- Step 7. Inspect results ---
+    // --- Step 8. Inspect results ---
     INFO("Program binding complete.");
     INFO("Function count: %zu", bound.functions.count);
     INFO("Symbol count: %zu", bound.symbols.count);
@@ -125,11 +131,12 @@ int main(void) {
     struct Vector* ftable = &bound.functions;
     for (size_t i = 0; i < ftable->count; i++) {
         struct FunctionRef* f = vec_get(ftable, i);
-        printf("Function[%zu]: %s (state=%d, arity=%zu)\n",
-               i, f->name, f->state, f->arrity);
+        const char* status = f->definition ? "defined" : "declared";
+        printf("Function[%zu]: %s (%s, arity=%zu)\n",
+               i, f->name, status, f->arrity);
     }
 
-    // --- Step 8. Cleanup ---
+    // --- Step 9. Cleanup ---
     vec_free(&program);
     vec_free(&bound.functions);
     vec_free(&bound.symbols);

@@ -19,6 +19,61 @@ struct Symbol* lookup_sym(struct Vector* symtab, const char* label) {
     return NULL;
 }
 
+static const char* node_name(const struct ASTNode* node) {
+    if (!node) return NULL;
+    switch (node->type) {
+        case AST_EXPR_FUNCTION_DEF:
+            return node->expr.func_def.name ? node->expr.func_def.name->label : NULL;
+        case AST_EXPR_CLASS_DEF:
+            return node->expr.class_def.name ? node->expr.class_def.name->label : NULL;
+        default:
+            return NULL;
+    }
+}
+
+static struct ForwardDecl* find_forward(struct Vector* list, enum ASTExpressionType type, const char* name) {
+    if (!list || !name) return NULL;
+
+    for (size_t i = 0; i < list->count; i++) {
+        struct ForwardDecl* entry = vec_get(list, i);
+        if (entry->type == type && strcmp(entry->name, name) == 0) return entry;
+    }
+    return NULL;
+}
+
+static void register_forward_decl(struct BindContext* ctx, struct ASTNode* node) {
+    if (!ctx || !ctx->forward_decls) return;
+
+    const char* name = node_name(node);
+    if (!name) return;
+
+    if (find_forward(ctx->forward_decls, node->type, name)) return;
+
+    struct ForwardDecl decl = {
+        .type = node->type,
+        .name = name,
+        .node = node
+    };
+    vec_push(ctx->forward_decls, &decl);
+}
+
+static void resolve_forward_decl(struct BindContext* ctx, struct ASTNode* node) {
+    if (!ctx || !ctx->forward_decls) return;
+
+    const char* name = node_name(node);
+    if (!name) return;
+
+    for (size_t i = 0; i < ctx->forward_decls->count; i++) {
+        struct ForwardDecl* entry = vec_get(ctx->forward_decls, i);
+        if (entry->type == node->type && strcmp(entry->name, name) == 0) {
+            struct ForwardDecl* last = vec_get(ctx->forward_decls, ctx->forward_decls->count - 1);
+            if (entry != last) *entry = *last;
+            ctx->forward_decls->count -= 1;
+            return;
+        }
+    }
+}
+
 struct FunctionRef* lookup_function(struct Vector* functions, const char* label) {
     for (size_t i = 0; i < functions->count; i++) {
         struct FunctionRef* f = vec_get(functions, i);
@@ -69,6 +124,7 @@ static struct BindContext make_subcontext(struct BindContext* parent, enum Bindi
     struct Vector* new_syms = mgr_alloc(parent->mem, sizeof(struct Vector));
     vec_init(new_syms, sizeof(struct Symbol));
     sub.symbols = new_syms;
+    sub.forward_decls = parent->forward_decls;
 
     return sub;
 }
@@ -80,6 +136,18 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
     if (!node) { WARN("Empty node passed during binding."); return; };
 
     VERBOSE_INFO("bind_node: type=%d", node->type);
+
+    const int is_forward_decl = (node->flags & AST_FLAG_FORWARD_DECL) != 0;
+
+    if (is_forward_decl && node->type != AST_EXPR_FUNCTION_DEF) {
+        register_forward_decl(ctx, node);
+        VERBOSE_INFO("Registered forward declaration for node type %d", node->type);
+        return;
+    }
+
+    if (!is_forward_decl && node->type != AST_EXPR_FUNCTION_DEF) {
+        resolve_forward_decl(ctx, node);
+    }
 
     switch (node->type) {
         case AST_EXPR_ASSIGNMENT: {
@@ -151,8 +219,9 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
 
             const int is_forward_decl = (node->flags & AST_FLAG_FORWARD_DECL) != 0;
             if (is_forward_decl) {
+                register_forward_decl(ctx, node);
                 if (existing) {
-                    if (existing->state == FUNCTION_DEFINED) {
+                    if (existing->definition) {
                         WARN("Forward declaration after definition ignored for %s", fname);
                     } else {
                         existing->arrity = fn->param_count;
@@ -161,10 +230,10 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                 } else {
                     struct FunctionRef decl = {
                         .name = fn->name->label,
-                        .state = FUNCTION_DECLARED,
                         .index = ctx->functions->count,
                         .entry_offset = 0,
-                        .arrity = fn->param_count
+                        .arrity = fn->param_count,
+                        .definition = NULL
                     };
                     vec_push(ctx->functions, &decl);
                     VERBOSE_INFO("Registered forward declaration for '%s', count now %zu",
@@ -174,22 +243,24 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                 break;
             }
 
+            resolve_forward_decl(ctx, node);
+
             if (existing) { // Already exists
-                if (existing->state == FUNCTION_DEFINED) {
+                if (existing->definition) {
                     FATAL_ERR("Function already defined: %s", fn->name->label);
                 } else {
-                    existing->state = FUNCTION_DEFINED;
                     existing->arrity = fn->param_count;
                     existing->entry_offset = 0; // or placeholder until codegen
+                    existing->definition = node;
                     VERBOSE_INFO("Function '%s' was forward-declared", fn->name->label);
                 }
             } else { // Create new FunctionRef
                 struct FunctionRef new_fn = {
                     .name = fn->name->label,
-                    .state = FUNCTION_DEFINED,
                     .index = ctx->functions->count,
                     .entry_offset = 0,
-                    .arrity = fn->param_count
+                    .arrity = fn->param_count,
+                    .definition = node
                 };
                 vec_push(ctx->functions, &new_fn);
                 VERBOSE_INFO("bind_node: pushed new function '%s', count now %zu",
@@ -270,18 +341,21 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
 struct BoundProgram bind(ASTProgram* nodes) { // ASTProgram := Vector<FunctionRef>
     struct BoundProgram result;
     struct Vector pending_calls;  // Vector<ASTCall*>
+    struct Vector forward_decls;  // Vector<ForwardDecl>
 
     init_manager(&result.mem); // Manager
     vec_init(&result.functions, sizeof(struct FunctionRef)); // Vector<FunctionRef>
     vec_init(&result.symbols, sizeof(struct Symbol)); // Symbols bindings table: Vector<Symbol*>
 
     vec_init(&pending_calls, sizeof(struct ASTCall*));
+    vec_init(&forward_decls, sizeof(struct ForwardDecl));
 
     struct BindContext bind_context = {
         .mem = &result.mem,
         .mode = BIND_MODE_GLOBAL,
         .functions = &result.functions,
-        .symbols = &result.symbols
+        .symbols = &result.symbols,
+        .forward_decls = &forward_decls
     };
     
     VERBOSE_INFO("bind(): nodes->count = %zu", nodes->count);
@@ -300,7 +374,7 @@ struct BoundProgram bind(ASTProgram* nodes) { // ASTProgram := Vector<FunctionRe
         if (!fn) {
             FATAL_ERR("Unresolved function: %s", call->function->label);
         } 
-        else if (fn->state != FUNCTION_DEFINED) {
+        else if (!fn->definition) {
             FATAL_ERR("Function declared but never defined: %s", call->function->label);
         } 
         else {
@@ -313,6 +387,16 @@ struct BoundProgram bind(ASTProgram* nodes) { // ASTProgram := Vector<FunctionRe
         result.functions.count, result.symbols.count, pending_calls.count);
     
     vec_free(&pending_calls);
+
+    if (forward_decls.count != 0) {
+        for (size_t i = 0; i < forward_decls.count; i++) {
+            struct ForwardDecl* missing = vec_get(&forward_decls, i);
+            const char* name = missing->name ? missing->name : "<unnamed>";
+            FATAL_ERR("Unresolved forward declaration: %s (type=%d)", name, missing->type);
+        }
+    }
+
+    vec_free(&forward_decls);
 
     return result;
 }
