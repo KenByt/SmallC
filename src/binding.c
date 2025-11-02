@@ -140,27 +140,50 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
         
         case AST_EXPR_FUNCTION_DEF: {
             struct ASTFunctionDef* fn = &node->expr.func_def;
-            struct FunctionRef* existing = lookup_function(ctx->functions, fn->name->label);
+            const char* fname = fn->name ? fn->name->label : "<unnamed>";
 
+            struct FunctionRef* existing = lookup_function(ctx->functions, fn->name->label);
             VERBOSE_INFO("bind_node: entering function def for '%s' (params=%zu, body=%zu) @ %p",
-                 fn->name ? fn->name->label : "<unnamed>",
-                 fn->param_count,
-                 fn->body.count,
-                (void*)existing);
-            
+                         fname,
+                         fn->param_count,
+                         fn->body.count,
+                         (void*)existing);
+
+            const int is_forward_decl = (node->flags & AST_FLAG_FORWARD_DECL) != 0;
+            if (is_forward_decl) {
+                if (existing) {
+                    if (existing->state == FUNCTION_DEFINED) {
+                        WARN("Forward declaration after definition ignored for %s", fname);
+                    } else {
+                        existing->arrity = fn->param_count;
+                        VERBOSE_INFO("Updated forward declaration for '%s'", fname);
+                    }
+                } else {
+                    struct FunctionRef decl = {
+                        .name = fn->name->label,
+                        .state = FUNCTION_DECLARED,
+                        .index = ctx->functions->count,
+                        .entry_offset = 0,
+                        .arrity = fn->param_count
+                    };
+                    vec_push(ctx->functions, &decl);
+                    VERBOSE_INFO("Registered forward declaration for '%s', count now %zu",
+                                 fname,
+                                 ctx->functions->count);
+                }
+                break;
+            }
+
             if (existing) { // Already exists
-                if (existing->state == FUNCTION_DEFINED) {FATAL_ERR("Function already defined: %s", fn->name->label); }
-                else
-                {
-                    // forward decl. now assign entry index, etc
+                if (existing->state == FUNCTION_DEFINED) {
+                    FATAL_ERR("Function already defined: %s", fn->name->label);
+                } else {
                     existing->state = FUNCTION_DEFINED;
                     existing->arrity = fn->param_count;
                     existing->entry_offset = 0; // or placeholder until codegen
-                    VERBOSE_INFO("Function was forward-declared: %s", fn->name->label);
-                }; 
-                
-            }
-            else { // Create new FunctionRef
+                    VERBOSE_INFO("Function '%s' was forward-declared", fn->name->label);
+                }
+            } else { // Create new FunctionRef
                 struct FunctionRef new_fn = {
                     .name = fn->name->label,
                     .state = FUNCTION_DEFINED,
@@ -169,13 +192,16 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                     .arrity = fn->param_count
                 };
                 vec_push(ctx->functions, &new_fn);
-                VERBOSE_INFO("bind_node: pushed new function '%s', count now %zu", new_fn.name, ctx->functions->count);
+                VERBOSE_INFO("bind_node: pushed new function '%s', count now %zu",
+                             new_fn.name,
+                             ctx->functions->count);
+                existing = vec_get(ctx->functions, ctx->functions->count - 1);
             }
-            
+
             // Create local scope for parameters and body
             struct BindContext body_ctx = make_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
             VERBOSE_INFO("bind_node: body_ctx.symbols=%p", (void*)body_ctx.symbols);
-            
+
             // assign addresses for each parameter
             for (size_t i = 0; i < fn->param_count; i++) {
                 VERBOSE_INFO("bind_node: binding param[%zu]", i);
@@ -189,19 +215,19 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                 struct Symbol* stored = vec_get(body_ctx.symbols, body_ctx.symbols->count - 1);
                 param->addr = &stored->addr;
             }
-                // bind statements in function body
+
+            // bind statements in function body
             for (size_t i = 0; i < fn->body.count; i++) {
-                    struct ASTNode* stmt = *(struct ASTNode**)vec_get(&fn->body, i);
-                    bind_node(stmt, &body_ctx);
-                }
-                INFO("Bound function '%s' (params=%zu, body=%zu, locals=%zu)",
-                 fn->name ? fn->name->label : "<unnamed>",
+                struct ASTNode* stmt = *(struct ASTNode**)vec_get(&fn->body, i);
+                bind_node(stmt, &body_ctx);
+            }
+            INFO("Bound function '%s' (params=%zu, body=%zu, locals=%zu)",
+                 fname,
                  fn->param_count,
                  fn->body.count,
-                 body_ctx.symbols->count
-                );
-                break;
-            }
+                 body_ctx.symbols->count);
+            break;
+        }
             
             case AST_EXPR_CLASS_DEF: {
               struct ASTClassDef* cls = &node->expr.class_def;

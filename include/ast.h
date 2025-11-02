@@ -105,6 +105,7 @@ enum ASTFlags {
     AST_FLAG_RETURNS_VALUE  = 1 << 0, // Expression result is needed
     AST_FLAG_LVALUE         = 1 << 1, // Can appear on LHS of assignment
     AST_FLAG_CONST_CONTEXT  = 1 << 2, // Inside constant evaluation
+    AST_FLAG_FORWARD_DECL   = 1 << 3, // Marks forward declaration nodes
 };
 
 struct ASTNode {

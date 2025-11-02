@@ -1,0 +1,38 @@
+[V INFO] src/binding.c:288: bind(): nodes->count = 4
+[V INFO] src/binding.c:293: bind(): node[0] value=0x141605bb0
+[V INFO] src/binding.c:83: bind_node: type=5
+[V INFO] src/binding.c:235: Binding class Point
+[INFO] src/binding.c:259: Bound class 'Point' with 2 fields and 0 methods
+[V INFO] src/binding.c:293: bind(): node[1] value=0x141605c10
+[V INFO] src/binding.c:83: bind_node: type=4
+[V INFO] src/binding.c:151: bind_node: entering function def for 'add' (params=2, body=0) @ 0x0
+[V INFO] src/binding.c:173: Registered forward declaration for 'add', count now 1
+[V INFO] src/binding.c:293: bind(): node[2] value=0x141606690
+[V INFO] src/binding.c:83: bind_node: type=4
+[V INFO] src/binding.c:151: bind_node: entering function def for 'main' (params=0, body=4) @ 0x0
+[V INFO] src/binding.c:198: bind_node: pushed new function 'main', count now 2
+[V INFO] src/binding.c:204: bind_node: body_ctx.symbols=0x141808820
+[V INFO] src/binding.c:83: bind_node: type=1
+[V INFO] src/binding.c:83: bind_node: type=7
+[V INFO] src/binding.c:83: bind_node: type=1
+[V INFO] src/binding.c:83: bind_node: type=7
+[V INFO] src/binding.c:83: bind_node: type=1
+[V INFO] src/binding.c:83: bind_node: type=3
+[V INFO] src/binding.c:83: bind_node: type=3
+[INFO] src/binding.c:229: Bound function 'main' (params=0, body=4, locals=3)
+[V INFO] src/binding.c:293: bind(): node[3] value=0x141606100
+[V INFO] src/binding.c:83: bind_node: type=4
+[V INFO] src/binding.c:151: bind_node: entering function def for 'add' (params=2, body=1) @ 0x141606730
+[V INFO] src/binding.c:185: Function was forward-declared: add
+[V INFO] src/binding.c:204: bind_node: body_ctx.symbols=0x141808840
+[V INFO] src/binding.c:208: bind_node: binding param[0]
+[V INFO] src/binding.c:208: bind_node: binding param[1]
+[V INFO] src/binding.c:83: bind_node: type=1
+[V INFO] src/binding.c:83: bind_node: type=0
+[V INFO] src/binding.c:83: bind_node: type=6
+[V INFO] src/binding.c:83: bind_node: type=6
+[INFO] src/binding.c:229: Bound function 'add' (params=2, body=1, locals=3)
+[INFO] src/binding.c:314: Bound 2 functions & 0 symbols (0 pending calls resolved)
+[INFO] src/main.c:121: Program binding complete.
+[INFO] src/main.c:122: Function count: 2
+[INFO] src/main.c:123: Symbol count: 0
