@@ -6,8 +6,10 @@
 
 #include "memory/vector.h"
 
-// Address: index in the data section (see struct DataAddr in binding.h)
-// struct ASTVariable* var; // link back (see struct Symbol in binding.h)
+/*
+Traverse tree. If node is an assignment, bind address. If it is a call, resolve label.
+Address: index in the data section (see struct DataAddr in binding.h)
+*/
 
 struct Symbol* lookup_sym(struct Vector* symtab, const char* label) {
     for (size_t i = 0; i < symtab->count; i++) {
@@ -16,9 +18,6 @@ struct Symbol* lookup_sym(struct Vector* symtab, const char* label) {
     }
     return NULL;
 }
-
-//* Traverse tree. If node is an assignment, bind address. If it is a call, resolve label.
-// BindingMode is only for SCOPES, use flags for when to push value, etc (definition in binding.h)
 
 struct FunctionRef* lookup_function(struct Vector* functions, const char* label) {
     for (size_t i = 0; i < functions->count; i++) {
@@ -29,11 +28,37 @@ struct FunctionRef* lookup_function(struct Vector* functions, const char* label)
     return NULL;
 }
 
-void assign_address(struct MemAddress* addr, struct BindContext* ctx) {
-    static unsigned counter = 0;
-    (void)ctx;
+void assign_stack(struct MemAddress* addr, struct BindContext* ctx) {
     addr->storage = STACK;
-    addr->addr.stack.offset = counter++;
+    addr->addr.stack.offset = ctx->stack_cursor++;
+}
+
+void assign_heap(struct MemAddress* addr, struct BindContext* ctx) {
+    addr->storage = HEAP;
+    addr->addr.heap.offset = ctx->heap_cursor++;
+}
+
+void assign_data(struct MemAddress* addr, struct BindContext* ctx) {
+    addr->storage = DATA;
+    addr->addr.data.index = ctx->data_cursor++;
+}
+
+void assign_address(struct MemAddress* addr, struct BindContext* ctx) {
+    switch (ctx->mode) {
+        case BIND_MODE_GLOBAL:
+            assign_data(addr, ctx);
+            break;
+
+        case BIND_MODE_CLASS_FIELD:
+        case BIND_MODE_FUNCTION_PARAM:
+            assign_heap(addr, ctx);
+            break;
+
+        case BIND_MODE_FUNCTION_BODY:
+        default:
+            assign_stack(addr, ctx);
+            break;
+    }
 }
 
 static struct BindContext make_subcontext(struct BindContext* parent, enum BindingMode new_mode) {
@@ -48,12 +73,11 @@ static struct BindContext make_subcontext(struct BindContext* parent, enum Bindi
     return sub;
 }
 
-void bind_node(struct ASTNode* node, struct BindContext* ctx) {   // Binds the pieces of the node that need memory.
+void bind_node(struct ASTNode* node, struct BindContext* ctx) {
+    // Binds the pieces of the node that need memory.
     // when we enter a new scope, create a local copy of context, mutate, and pass the copy’s address downward
-    if (!node) {
-        WARN("Empty node passed during binding.");
-        return;
-    };
+
+    if (!node) { WARN("Empty node passed during binding."); return; };
 
     VERBOSE_INFO("bind_node: type=%d", node->type);
 
@@ -116,24 +140,27 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {   // Binds the p
         
         case AST_EXPR_FUNCTION_DEF: {
             struct ASTFunctionDef* fn = &node->expr.func_def;
-            VERBOSE_INFO("bind_node: entering function def for %s (params=%zu, body=%zu)",
+            struct FunctionRef* existing = lookup_function(ctx->functions, fn->name->label);
+
+            VERBOSE_INFO("bind_node: entering function def for '%s' (params=%zu, body=%zu) @ %p",
                  fn->name ? fn->name->label : "<unnamed>",
                  fn->param_count,
-                 fn->body.count);
-            struct FunctionRef* existing = lookup_function(ctx->functions, fn->name->label);
-            VERBOSE_INFO("bind_node: lookup_function returned %p", (void*)existing);
+                 fn->body.count,
+                (void*)existing);
             
             if (existing) { // Already exists
-                if (existing->state == FUNCTION_DEFINED) {
-                    FATAL_ERR("Function already defined: %s", fn->name->label);
-                } else { // forward decl. now assign entry index, etc
+                if (existing->state == FUNCTION_DEFINED) {FATAL_ERR("Function already defined: %s", fn->name->label); }
+                else
+                {
+                    // forward decl. now assign entry index, etc
                     existing->state = FUNCTION_DEFINED;
                     existing->arrity = fn->param_count;
                     existing->entry_offset = 0; // or placeholder until codegen
                     VERBOSE_INFO("Function was forward-declared: %s", fn->name->label);
-                    }; 
+                }; 
                 
-            } else { // 2. Create new FunctionRef
+            }
+            else { // Create new FunctionRef
                 struct FunctionRef new_fn = {
                     .name = fn->name->label,
                     .state = FUNCTION_DEFINED,
@@ -145,17 +172,20 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {   // Binds the p
                 VERBOSE_INFO("bind_node: pushed new function '%s', count now %zu", new_fn.name, ctx->functions->count);
             }
             
-            // 3. Create local scope for parameters and body
+            // Create local scope for parameters and body
             struct BindContext body_ctx = make_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
             VERBOSE_INFO("bind_node: body_ctx.symbols=%p", (void*)body_ctx.symbols);
             
             // assign addresses for each parameter
             for (size_t i = 0; i < fn->param_count; i++) {
                 VERBOSE_INFO("bind_node: binding param[%zu]", i);
+
                 struct ASTVariable* param = fn->params[i];
                 struct Symbol new_sym = { .var = param };
+
                 assign_address(&new_sym.addr, &body_ctx);
                 vec_push(body_ctx.symbols, &new_sym);
+
                 struct Symbol* stored = vec_get(body_ctx.symbols, body_ctx.symbols->count - 1);
                 param->addr = &stored->addr;
             }
@@ -183,8 +213,10 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {   // Binds the p
               for (size_t i = 0; i < cls->fields.count; i++) {
                 struct ASTVariable* field = *(struct ASTVariable**)vec_get(&cls->fields, i);
                 struct Symbol new_sym = { .var = field };
-                assign_address(&new_sym.addr, ctx);  // likely DATA segment
+
+                assign_address(&new_sym.addr, ctx);  // put decl of fields in DATA segment
                 vec_push(&class_symbols, &new_sym);
+
                 field->addr = &((struct Symbol*)class_symbols.data)[class_symbols.count - 1].addr;
               }
               // Subcontext: shares memory manager and functions table, but uses class symbols

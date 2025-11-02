@@ -18,7 +18,7 @@ struct StackAddr {
 };
 
 struct HeapAddr {
-    unsigned ptr;
+    unsigned offset;
 };
 
 struct DataAddr { // Address: index in the data section
@@ -71,6 +71,10 @@ struct BindContext {
     struct Vector* functions;
 
     const char* scope_label;
+
+    size_t heap_cursor;
+    size_t stack_cursor;
+    size_t data_cursor;
 };
 
 struct BoundProgram {
