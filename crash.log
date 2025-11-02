@@ -1,0 +1,10 @@
+[INFO] src/binding.c:198: bind(): nodes->count = 2
+[INFO] src/binding.c:203: bind(): node[0] value=0x151e05ff0
+[INFO] src/binding.c:58: bind_node: type=4
+[INFO] src/binding.c:122: bind_node: entering function def for add (params=2, body=1)
+[INFO] src/binding.c:124: bind_node: lookup_function returned 0x0
+[INFO] src/binding.c:144: bind_node: pushing new function add
+[INFO] src/binding.c:146: bind_node: functions count now 1
+[INFO] src/binding.c:151: bind_node: body_ctx.symbols=0x151e064a0
+[INFO] src/binding.c:155: bind_node: binding param[0]
+[INFO] src/binding.c:155: bind_node: binding param[1]

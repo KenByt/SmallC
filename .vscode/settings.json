@@ -1,0 +1,13 @@
+{
+    "files.associations": {
+        "multi_arena_allocator.h": "c",
+        "stdlib.h": "c",
+        "_stdlib.h": "c",
+        "unordered_map": "cpp",
+        "string.h": "c",
+        "config.h": "c",
+        "__node_handle": "c",
+        "binding.h": "c",
+        "ast.h": "c"
+    }
+}
