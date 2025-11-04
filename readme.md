@@ -1,5 +1,26 @@
 # Compiler Project
 
+
+## Roadmap
+- [ ] Remove all mallocs in main as to be supported with a manager... add helpers for all building steps.
+  - [ ] Init program.
+  - [ ] Everything has to be built with Program.mem
+  - [ ] make_func, make_var, init_program
+  - [X] Add return statement
+  - [ ] In multi, unsafe_current_allocator doesn't have to be unsafe. can encapsulate error.
+  - [ ] Replace C errors with FATAL_ERR or ERR
+  - [ ] Rules: class, func def does not return a value. not valid as a body where that flag is defined.
+
+
+- [ ] Complete symbol binding coverage for all planned AST nodes (loops, conditionals returning values, etc.).
+- [ ] Emit a bound syntax tree or intermediate representation that can feed code generation.
+- [ ] Define bytecode enums and instruction formats to bridge into a VM or backend.
+- [ ] Implement code generation, including tracking when expressions must produce values (e.g., assignments used inside conditions).
+- [ ] Add diagnostics for unresolved forward declarations after a full AST traversal.
+- [ ] Explore exception handling, optimization passes, and other advanced language features.
+
+Feel free to expand on this document as new compiler stages land—documenting design intent alongside the code will keep the project approachable as it grows.
+
 ## Overview
 This repository contains the early infrastructure for a statically typed compiler written in C. The current focus is on building an abstract syntax tree (AST), binding identifiers to concrete storage locations, and managing compiler memory with arena allocators. A small driver program (`src/main.c`) manually assembles a sample program consisting of classes and functions to exercise the binder and illustrate how forward declarations are resolved.
 
@@ -89,13 +110,3 @@ Function[1]: main (defined, arity=0)
 4. **Expose tests or demos** – Modify `src/main.c` (or add new drivers) to cover the new behavior so that binder output remains easy to inspect.
 
 As parsing and code generation are implemented, the same pattern will apply: introduce the representation, make the binder aware of it, then consume the bound structures in downstream stages.
-
-## Roadmap
-- [ ] Complete symbol binding coverage for all planned AST nodes (loops, conditionals returning values, etc.).
-- [ ] Emit a bound syntax tree or intermediate representation that can feed code generation.
-- [ ] Define bytecode enums and instruction formats to bridge into a VM or backend.
-- [ ] Implement code generation, including tracking when expressions must produce values (e.g., assignments used inside conditions).
-- [ ] Add diagnostics for unresolved forward declarations after a full AST traversal.
-- [ ] Explore exception handling, optimization passes, and other advanced language features.
-
-Feel free to expand on this document as new compiler stages land—documenting design intent alongside the code will keep the project approachable as it grows.
