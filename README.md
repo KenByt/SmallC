@@ -2,24 +2,36 @@
 
 
 ## Roadmap
-- [ ] Remove all mallocs in main as to be supported with a manager... add helpers for all building steps.
-  - [ ] Init program.
-  - [ ] Everything has to be built with Program.mem
+- [ ] Remove all mallocs in main as to be supported with shared manager from AST (binding is editing tree).
+- [ ] Add helpers for all binding/AST steps.
+  - [ ] Abstract out vector methods (vec_init, vec_push, ...).
+  - [ ] Helper: Init Program struct.
   - [ ] make_func, make_var, init_program
+  - [ ] Everything in AST has to be built with Program.mem
   - [X] Add return statement
   - [ ] In multi, unsafe_current_allocator doesn't have to be unsafe. can encapsulate error.
   - [ ] Replace C errors with FATAL_ERR or ERR
-  - [ ] Rules: class, func def does not return a value. not valid as a body where that flag is defined.
+  - [ ] Rules: class, func def does not return a value. not valid as a body where that flag is defined. raise fatal.
 
-
+- [ ] In mgr_alloc, handle cursor == 0 by assigning an initial arena, then always use the last arena (cursor - 1) to allocate.
+- [ ] Implement mgr_memset or remove.
 - [ ] Complete symbol binding coverage for all planned AST nodes (loops, conditionals returning values, etc.).
-- [ ] Emit a bound syntax tree or intermediate representation that can feed code generation.
-- [ ] Define bytecode enums and instruction formats to bridge into a VM or backend.
+- [ ] Check that BST is well-formed enough to feed codegen.
+
+- [ ] Define bytecode enums and instruction formats to bridge into our VM.
 - [ ] Implement code generation, including tracking when expressions must produce values (e.g., assignments used inside conditions).
 - [ ] Add diagnostics for unresolved forward declarations after a full AST traversal.
-- [ ] Explore exception handling, optimization passes, and other advanced language features.
+- [ ] Explore optimization passes (pruning)
 
-Feel free to expand on this document as new compiler stages land—documenting design intent alongside the code will keep the project approachable as it grows.
+
+
+
+
+
+
+
+
+
 
 ## Overview
 This repository contains the early infrastructure for a statically typed compiler written in C. The current focus is on building an abstract syntax tree (AST), binding identifiers to concrete storage locations, and managing compiler memory with arena allocators. A small driver program (`src/main.c`) manually assembles a sample program consisting of classes and functions to exercise the binder and illustrate how forward declarations are resolved.

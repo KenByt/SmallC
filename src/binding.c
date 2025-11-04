@@ -31,8 +31,8 @@ static const char* node_name(const struct ASTNode* node) {
     }
 }
 
-static struct ForwardDecl* find_forward(struct Vector* list, enum ASTExpressionType type, const char* name) {
-    if (!list || !name) return NULL;
+static struct ForwardDecl* lookup_forward(struct Vector* list, enum ASTExpressionType type, const char* name) {
+    if (!list || !name) {WARN("Looked up forward definition for empty list or name");};
 
     for (size_t i = 0; i < list->count; i++) {
         struct ForwardDecl* entry = vec_get(list, i);
@@ -47,7 +47,7 @@ static void register_forward_decl(struct BindContext* ctx, struct ASTNode* node)
     const char* name = node_name(node);
     if (!name) return;
 
-    if (find_forward(ctx->forward_decls, node->type, name)) return;
+    if (lookup_forward(ctx->forward_decls, node->type, name)) return;
 
     struct ForwardDecl decl = {
         .type = node->type,
@@ -116,7 +116,7 @@ void assign_address(struct MemAddress* addr, struct BindContext* ctx) {
     }
 }
 
-static struct BindContext make_subcontext(struct BindContext* parent, enum BindingMode new_mode) {
+static struct BindContext new_subcontext(struct BindContext* parent, enum BindingMode new_mode) {
     struct BindContext sub = *parent; // copy everything (function table, etc.)
     sub.mode = new_mode;
 
@@ -171,7 +171,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             // does this assignment returns a value? give one back (i.e if ((a=b) < 3) expr... vs a=b)
             if (ctx->mode == BIND_MODE_CONDITION) {
                 mark_flag(node, AST_FLAG_RETURNS_VALUE);
-                struct BindContext expr_ctx = make_subcontext(ctx, BIND_MODE_CONDITION);
+                struct BindContext expr_ctx = new_subcontext(ctx, BIND_MODE_CONDITION);
 
                 bind_node(asn->expr, &expr_ctx);
             } else {
@@ -270,7 +270,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             }
 
             // Create local scope for parameters and body
-            struct BindContext body_ctx = make_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
+            struct BindContext body_ctx = new_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
             VERBOSE_INFO("bind_node: body_ctx.symbols=%p", (void*)body_ctx.symbols);
 
             // assign addresses for each parameter
@@ -317,7 +317,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                 field->addr = &((struct Symbol*)class_symbols.data)[class_symbols.count - 1].addr;
               }
               // Subcontext: shares memory manager and functions table, but uses class symbols
-              struct BindContext class_ctx = make_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
+              struct BindContext class_ctx = new_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
               class_ctx.symbols = &class_symbols;
               
               // Each method is just another function node — but inside class_ctx
