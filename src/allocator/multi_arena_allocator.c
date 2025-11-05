@@ -12,7 +12,14 @@ static size_t next_capacity(size_t current) {
 }
 
 static size_t grow_size(size_t current, size_t requested) {
-    size_t candidate = current ? current * 2 : DEFAULT_ALLOCATOR_SIZE;
+    size_t candidate = current ? 
+    #if CFG_MANAGER_PACKING_MODE == 1
+        current * 2
+    #else 
+        current + 512
+    #endif
+
+    : DEFAULT_ALLOCATOR_SIZE; // doubles
     if (candidate < requested) candidate = requested;
     return candidate;
 }

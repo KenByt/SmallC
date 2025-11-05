@@ -8,7 +8,10 @@
 typedef int64_t  WORD;
 typedef uint8_t  BYTE;
 #define DEFAULT_ALIGNMENT 8
+
 #define CFG_LINEAR_ALLOCATOR_DEFAULT_SIZE 1024
+#define CFG_MANAGER_PACKING_MODE 2 // 1 = double, 2 = current + 512
+
 #define MAX_FUNCTIONS      256
 #define MAX_STACK_SIZE     4096
 #define MAX_HEAP_SIZE      (1024 * 1024)
