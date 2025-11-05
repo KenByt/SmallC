@@ -189,8 +189,8 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
         case AST_EXPR_ASSIGNMENT: {
             struct ASTAssignment* asn = &node->expr.assign;
 
-            for (size_t i = 0; i < asn->var_count; i++) {
-                struct ASTVariable* var = asn->vars[i];
+            for (size_t i = 0; i < asn->vars->count; i++) {
+                struct ASTVariable* var = asn->vars->items[i];
                 struct Symbol* sym = lookup_sym_ctx(ctx, var->label);
 
                 if (!sym) {
@@ -221,15 +221,19 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             struct ASTIf* ifs = &node->expr.if_stmt;
 
             bind_node(ifs->condition, ctx);
-            
-            for (size_t i = 0; i < ifs->yes_branch.count; i++) {
-                struct ASTNode* n = *(struct ASTNode**)vec_get(&ifs->yes_branch, i);
-                bind_node(n, ctx);
+
+            if (ifs->yes_branch) {
+                for (size_t i = 0; i < ifs->yes_branch->count; i++) {
+                    struct ASTNode* n = ifs->yes_branch->items[i];
+                    bind_node(n, ctx);
+                }
             }
-            
-            for (size_t i = 0; i < ifs->no_branch.count; i++) {
-                struct ASTNode* n = *(struct ASTNode**)vec_get(&ifs->no_branch, i);
-                bind_node(n, ctx);
+
+            if (ifs->no_branch) {
+                for (size_t i = 0; i < ifs->no_branch->count; i++) {
+                    struct ASTNode* n = ifs->no_branch->items[i];
+                    bind_node(n, ctx);
+                }
             }
             
             break;
@@ -249,8 +253,8 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             struct FunctionRef* existing = lookup_function(ctx->functions, fn->name->label);
             VERBOSE_INFO("bind_node: entering function def for '%s' (params=%zu, body=%zu) @ %p",
                          fname,
-                         fn->param_count,
-                         fn->body.count,
+                         fn->params ? fn->params->count : 0,
+                         fn->body ? fn->body->count : 0,
                          (void*)existing);
 
             const int is_forward_decl = (node->flags & AST_FLAG_FORWARD_DECL) != 0;
@@ -260,7 +264,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                     if (existing->definition) {
                         WARN("Forward declaration after definition ignored for %s", fname);
                     } else {
-                        existing->arrity = fn->param_count;
+                        existing->arrity = fn->params ? fn->params->count : 0;
                         VERBOSE_INFO("Updated forward declaration for '%s'", fname);
                     }
                 } else {
@@ -268,7 +272,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                         .name = fn->name->label,
                         .index = ctx->functions->count,
                         .entry_offset = 0,
-                        .arrity = fn->param_count,
+                        .arrity = fn->params ? fn->params->count : 0,
                         .definition = NULL
                     };
                     vec_push(ctx->functions, &decl);
@@ -285,7 +289,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                 if (existing->definition) {
                     FATAL_ERR("Function already defined: %s", fn->name->label);
                 } else {
-                    existing->arrity = fn->param_count;
+                    existing->arrity = fn->params ? fn->params->count : 0;
                     existing->entry_offset = 0; // or placeholder until codegen
                     existing->definition = node;
                     VERBOSE_INFO("Function '%s' was forward-declared", fn->name->label);
@@ -295,7 +299,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                     .name = fn->name->label,
                     .index = ctx->functions->count,
                     .entry_offset = 0,
-                    .arrity = fn->param_count,
+                    .arrity = fn->params ? fn->params->count : 0,
                     .definition = node
                 };
                 vec_push(ctx->functions, &new_fn);
@@ -310,10 +314,10 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             VERBOSE_INFO("bind_node: body_ctx.symbols=%p", (void*)body_ctx.symbols);
 
             // assign addresses for each parameter
-            for (size_t i = 0; i < fn->param_count; i++) {
+            for (size_t i = 0; i < (fn->params ? fn->params->count : 0); i++) {
                 VERBOSE_INFO("bind_node: binding param[%zu]", i);
 
-                struct ASTVariable* param = fn->params[i];
+                struct ASTVariable* param = fn->params->items[i];
                 struct Symbol new_sym = { .var = param };
 
                 assign_address(&new_sym.addr, &body_ctx);
@@ -324,14 +328,16 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             }
 
             // bind statements in function body
-            for (size_t i = 0; i < fn->body.count; i++) {
-                struct ASTNode* stmt = *(struct ASTNode**)vec_get(&fn->body, i);
-                bind_node(stmt, &body_ctx);
+            if (fn->body) {
+                for (size_t i = 0; i < fn->body->count; i++) {
+                    struct ASTNode* stmt = fn->body->items[i];
+                    bind_node(stmt, &body_ctx);
+                }
             }
             INFO("Bound function '%s' (params=%zu, body=%zu, locals=%zu)",
                  fname,
-                 fn->param_count,
-                 fn->body.count,
+                 fn->params ? fn->params->count : 0,
+                 fn->body ? fn->body->count : 0,
                  body_ctx.symbols->count);
             VERBOSE_INFO("Function frame size for '%s' = %zu", fname, body_ctx.frame->frame_size);
             break;
@@ -341,11 +347,11 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
               struct ASTClassDef* cls = &node->expr.class_def;
               VERBOSE_INFO("Binding class %s", cls->name->label);
               
-              struct Vector class_symbols; // Create a vector of symbols for the class’s fields
+              struct Vector class_symbols; // temporary for binding-only symbol table
               vec_init(&class_symbols, sizeof(struct Symbol));
               
-              for (size_t i = 0; i < cls->fields.count; i++) {
-                struct ASTVariable* field = *(struct ASTVariable**)vec_get(&cls->fields, i);
+              for (size_t i = 0; i < (cls->fields ? cls->fields->count : 0); i++) {
+                struct ASTVariable* field = cls->fields->items[i];
                 struct Symbol new_sym = { .var = field };
 
                 assign_address(&new_sym.addr, ctx);  // put decl of fields in DATA segment
@@ -358,12 +364,14 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
               class_ctx.symbols = &class_symbols;
               
               // Each method is just another function node — but inside class_ctx
-              for (size_t i = 0; i < cls->methods.count; i++) {
-                struct ASTNode* method_node = *(struct ASTNode**)vec_get(&cls->methods, i);
+              for (size_t i = 0; i < (cls->methods ? cls->methods->count : 0); i++) {
+                struct ASTNode* method_node = cls->methods->items[i];
                 bind_node(method_node, &class_ctx);
               }
               
-              INFO("Bound class '%s' with %zu fields and %zu methods", cls->name->label, cls->fields.count, cls->methods.count);
+              INFO("Bound class '%s' with %zu fields and %zu methods", cls->name->label,
+                   cls->fields ? cls->fields->count : 0,
+                   cls->methods ? cls->methods->count : 0);
               break;
             }
         case AST_EXPR_VARIABLE:

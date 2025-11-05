@@ -1,10 +1,21 @@
 #pragma once
 
 #include <string.h>
-#include "memory/vector.h" // Vector, for Body/ASTChain
+#include "memory/vector.h" // kept for other modules; not used for pure AST lists
 #include "allocator/multi_arena_allocator.h"
 
 // typedef unsigned int size_t;
+
+// Simple contiguous containers for AST lists (no Vector usage for AST)
+typedef struct ASTNodes {
+    struct ASTNode** items;
+    size_t count;
+} ASTNodes;
+
+typedef struct ASTVariables {
+    struct ASTVariable** items;
+    size_t count;
+} ASTVariables;
 
 struct ASTNode;
 struct ASTVariable;
@@ -43,15 +54,7 @@ enum ASTFlags {
     AST_FLAG_FORWARD_DECL   = 1 << 3, // Marks forward declaration nodes
 };
 
-struct ASTNodes {
-    struct ASTNode** nodes;
-    size_t count;
-};
-
-struct ASTVariables {
-    struct ASTVariable* vars;
-    size_t count;
-};
+// (removed legacy duplicate struct definitions)
 
 struct ASTLiteral {
     double value;
@@ -69,21 +72,19 @@ struct ASTBinaryOp {
 };
 
 struct ASTAssignment {
-    struct ASTVariable** vars;   // array of variable pointers
-    size_t var_count;            // number of variables on LHS (usually 1)
+    ASTVariables* vars;          // variables on LHS (usually 1)
     struct ASTNode* expr;        // the value or tuple RHS
 };
 
 struct ASTIf {
     struct ASTNode* condition;
-    struct Vector yes_branch;    // Vector<ASTNode*>
-    struct Vector no_branch;     // Vector<ASTNode*>
+    ASTNodes* yes_branch;        // list of ASTNode*
+    ASTNodes* no_branch;         // list of ASTNode*
 };
 
 struct ASTCall {
     struct ASTVariable* function;
-    struct Vector args;          // Vector<ASTNode*>
-    size_t arg_count;            // mirror of args.count for convenience
+    ASTNodes* args;              // list of ASTNode*
     struct FunctionRef* target;  // ← resolved during binding
 };
 
@@ -91,25 +92,24 @@ struct ASTForLoop { // for (init; cond; incr) expr
     struct ASTAssignment ass;
     struct ASTBinaryOp* condition; // a > b
     struct ASTNode* increment;
-    struct ASTNodes* nodes;
+    ASTNodes* nodes;
 };
 
 struct ASTWhileLoop { // an if statement with goto's after condition
     struct ASTIf if_statement;
-    struct ASTNodes* nodes;
+    ASTNodes* nodes;
 };
 
 struct ASTFunctionDef {
     struct ASTVariable* name;
-    struct ASTVariable** params;
-    size_t param_count;
-    struct Vector body;          // Vector<ASTNode*>
+    ASTVariables* params;
+    ASTNodes* body;              // list of ASTNode*
 };
 
 struct ASTClassDef {
     struct ASTVariable* name;
-    struct Vector fields;        // Vector<ASTVariable*>
-    struct Vector methods;       // Vector<ASTNode*> (function defs)
+    ASTVariables* fields;        // list of ASTVariable*
+    ASTNodes* methods;           // list of ASTNode* (function defs)
 };
 
 union ASTExpression {
@@ -129,8 +129,7 @@ struct ASTNode {
     unsigned flags; // bitmask from ASTFlags
 };
 
-typedef struct Vector ASTChain;  // Vector<ASTNode*>
-typedef struct Vector Body;      // Vector<ASTNode*>
+typedef struct Vector ASTChain;  // Vector<ASTNode*>. Vector needed here because of later inserts (includes, etc).
 
 struct ASTContext {
     Manager* mem;
@@ -163,29 +162,24 @@ struct ASTNode* ast_make_assignment(struct ASTVariable* var,
                                     struct ASTNode* expr,
                                     struct ASTContext* ctx);
 struct ASTNode* ast_make_if(struct ASTNode* cond,
-                            struct ASTNode* yes,
-                            struct ASTNode* no,
+                            ASTNodes* yes,
+                            ASTNodes* no,
                             struct ASTContext* ctx);
 struct ASTNode* ast_make_call(struct ASTVariable* fn,
-                              struct ASTNode** args,
-                              size_t count,
+                              ASTNodes* args,
                               struct ASTContext* ctx);
 struct ASTNode* ast_make_function(struct ASTVariable* name,
-                                  struct ASTVariable** params,
-                                  size_t param_count,
-                                  struct ASTNode** body,
-                                  size_t node_count,
+                                  ASTVariables* params,
+                                  ASTNodes* body,
                                   struct ASTContext* ctx);
 struct ASTNode* ast_make_class(struct ASTVariable* name,
-                               struct ASTVariable** fields,
-                               size_t field_count,
-                               struct ASTNode** methods,
-                               size_t method_count,
+                               ASTVariables* fields,
+                               ASTNodes* methods,
                                struct ASTContext* ctx);
 
 void* ast_ctx_alloc(struct ASTContext* ctx, size_t size);
-struct ASTVariable** ast_make_variables(size_t n, struct ASTContext* ctx);
-struct ASTNode** ast_make_call_args(size_t n, struct ASTContext* ctx);
+ASTVariables* ast_variables_new(size_t n, struct ASTContext* ctx);
+ASTNodes* ast_nodes_new(size_t n, struct ASTContext* ctx);
 
 struct ASTVariable* ast_var(const char* name, struct ASTContext* ctx);
 struct ASTNode* ast_call1(const char* fn_name, struct ASTNode* arg, struct ASTContext* ctx);
@@ -196,10 +190,8 @@ struct ASTNode* ast_call2(const char* fn_name,
 
 struct ASTNode* ast_class(struct ASTContext* ctx,
                           const char* name,
-                          struct ASTVariable** fields,
-                          size_t field_count,
-                          struct ASTNode** methods,
-                          size_t method_count);
+                          ASTVariables* fields,
+                          ASTNodes* methods);
 struct ASTNode* ast_class_new(struct ASTContext* ctx, const char* name);
 void ast_class_add_field(struct ASTNode* class_node,
                          struct ASTVariable* field,

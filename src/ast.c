@@ -41,90 +41,74 @@ struct ASTNode* ast_make_operator(enum AST_BINARY_OPERATOR op,
 
 struct ASTNode* ast_make_assignment(struct ASTVariable* var, struct ASTNode* expr, struct ASTContext* ctx) {
     struct ASTNode* node = ast_new(AST_EXPR_ASSIGNMENT, ctx);
-    struct ASTVariable** arr = mgr_alloc(ctx->mem, sizeof(struct ASTVariable*));
-    arr[0] = var;
-    node->expr.assign.vars = arr;
-    node->expr.assign.var_count = 1;
+    ASTVariables* vars = mgr_alloc(ctx->mem, sizeof(ASTVariables));
+    vars->items = mgr_alloc(ctx->mem, sizeof(struct ASTVariable*));
+    vars->items[0] = var;
+    vars->count = 1;
+    node->expr.assign.vars = vars;
     node->expr.assign.expr = expr;
     return node;
 }
 
 struct ASTNode* ast_make_if(struct ASTNode* cond,
-                            struct ASTNode* yes,
-                            struct ASTNode* no,
+                            ASTNodes* yes,
+                            ASTNodes* no,
                             struct ASTContext* ctx) {
     struct ASTNode* node = ast_new(AST_EXPR_IF, ctx);
     node->expr.if_stmt.condition = cond;
-    vec_init(&node->expr.if_stmt.yes_branch, sizeof(struct ASTNode*));
-    vec_init(&node->expr.if_stmt.no_branch, sizeof(struct ASTNode*));
-    if (yes) vec_push(&node->expr.if_stmt.yes_branch, &yes);
-    if (no)  vec_push(&node->expr.if_stmt.no_branch, &no);
+    node->expr.if_stmt.yes_branch = yes;
+    node->expr.if_stmt.no_branch = no;
     return node;
 }
 
 struct ASTNode* ast_make_call(struct ASTVariable* fn,
-                              struct ASTNode** args,
-                              size_t count,
+                              ASTNodes* args,
                               struct ASTContext* ctx) {
     struct ASTNode* node = ast_new(AST_EXPR_CALL, ctx);
     node->expr.call.function = fn;
-    vec_init(&node->expr.call.args, sizeof(struct ASTNode*));
-    for (size_t i = 0; i < count; i++) {
-        struct ASTNode* a = args ? args[i] : NULL;
-        if (a) vec_push(&node->expr.call.args, &a);
-    }
-    node->expr.call.arg_count = node->expr.call.args.count;
+    node->expr.call.args = args;
     return node;
 }
 
 struct ASTNode* ast_make_function(struct ASTVariable* name,
-                                  struct ASTVariable** params,
-                                  size_t param_count,
-                                  struct ASTNode** body,
-                                  size_t node_count,
+                                  ASTVariables* params,
+                                  ASTNodes* body,
                                   struct ASTContext* ctx) {
     struct ASTNode* node = ast_new(AST_EXPR_FUNCTION_DEF, ctx);
     node->expr.func_def.name = name;
     node->expr.func_def.params = params;
-    node->expr.func_def.param_count = param_count;
-    vec_init(&node->expr.func_def.body, sizeof(struct ASTNode*));
-    for (size_t i = 0; i < node_count; i++) {
-        struct ASTNode* stmt = body ? body[i] : NULL;
-        if (stmt) vec_push(&node->expr.func_def.body, &stmt);
-    }
+    node->expr.func_def.body = body;
     return node;
 }
 
 struct ASTNode* ast_make_class(struct ASTVariable* name,
-                        struct ASTVariable** fields, size_t field_count,
-                        struct ASTNode** methods, size_t method_count,
+                        ASTVariables* fields,
+                        ASTNodes* methods,
                         struct ASTContext* ctx)
 {
     struct ASTNode* node = ast_new(AST_EXPR_CLASS_DEF, ctx);
 
     struct ASTClassDef* def = &node->expr.class_def;
     def->name = name;
-    vec_init(&def->fields, sizeof(struct ASTVariable*));
-    for (size_t i = 0; i < field_count; i++) {
-        struct ASTVariable* fld = fields[i];
-        vec_push(&def->fields, &fld);
-    }
-    vec_init(&def->methods, sizeof(struct ASTNode*));
-    for (size_t i = 0; i < method_count; i++) {
-        struct ASTNode* m = methods[i];
-        vec_push(&def->methods, &m);
-    }
+    def->fields = fields;
+    def->methods = methods;
     return node;
 }
 
-struct ASTVariable** ast_make_variables(size_t n, struct ASTContext* ctx) {
-    struct ASTVariable** vars = mgr_alloc(ctx->mem, n * sizeof(struct ASTVariable*));
-    memset(vars, 0, n * sizeof(struct ASTVariable*));
-    return vars;
+ASTVariables* ast_variables_new(size_t n, struct ASTContext* ctx) {
+    ASTVariables* v = mgr_alloc(ctx->mem, sizeof(ASTVariables));
+    v->items = mgr_alloc(ctx->mem, n * sizeof(struct ASTVariable*));
+    memset(v->items, 0, n * sizeof(struct ASTVariable*));
+    v->count = n;
+    return v;
 }
 
-struct ASTNode** ast_make_call_args(size_t n, struct ASTContext* ctx) {
-    return mgr_alloc(ctx->mem, n * sizeof(struct ASTNode*));
+ASTNodes* ast_nodes_new(size_t n, struct ASTContext* ctx) {
+    ASTNodes* v = mgr_alloc(ctx->mem, sizeof(ASTNodes));
+    v->items = mgr_alloc(ctx->mem, n * sizeof(struct ASTNode*));
+    memset(v->items, 0, n * sizeof(struct ASTNode*));
+    v->count = n;
+    return v;
 }
 
 // Helper functions
@@ -141,27 +125,25 @@ struct ASTVariable* ast_var(const char* name, struct ASTContext* ctx) {
 }
 
 struct ASTNode* ast_call1(const char* fn_name, struct ASTNode* arg, struct ASTContext* ctx) {
-    struct ASTNode** args = ast_make_call_args(1, ctx);
-    args[0] = arg;
-    return ast_make_call(ast_var(fn_name, ctx), args, 1, ctx);
+    ASTNodes* args = ast_nodes_new(1, ctx);
+    args->items[0] = arg;
+    return ast_make_call(ast_var(fn_name, ctx), args, ctx);
 }
 
 struct ASTNode* ast_call2(const char* fn_name, struct ASTNode* arg1, struct ASTNode* arg2, struct ASTContext* ctx) {
-    struct ASTNode** args = ast_make_call_args(2, ctx);
-    args[0] = arg1;
-    args[1] = arg2;
-    return ast_make_call(ast_var(fn_name, ctx), args, 2, ctx);
+    ASTNodes* args = ast_nodes_new(2, ctx);
+    args->items[0] = arg1;
+    args->items[1] = arg2;
+    return ast_make_call(ast_var(fn_name, ctx), args, ctx);
 }
 
 struct ASTNode* ast_class(struct ASTContext* ctx,
                           const char* name,
-                          struct ASTVariable** fields,
-                          size_t field_count,
-                          struct ASTNode** methods,
-                          size_t method_count) {
+                          ASTVariables* fields,
+                          ASTNodes* methods) {
     return ast_make_class(ast_var(name, ctx),
-                          fields, field_count,
-                          methods, method_count,
+                          fields,
+                          methods,
                           ctx);
 }
 
@@ -171,8 +153,12 @@ struct ASTNode* ast_class_new(struct ASTContext* ctx, const char* name) {
     struct ASTClassDef* def = &node->expr.class_def;
 
     def->name = ast_var(name, ctx);
-    vec_init(&def->fields, sizeof(struct ASTVariable*));
-    vec_init(&def->methods, sizeof(struct ASTNode*));
+    def->fields = mgr_alloc(ctx->mem, sizeof(ASTVariables));
+    def->fields->items = NULL;
+    def->fields->count = 0;
+    def->methods = mgr_alloc(ctx->mem, sizeof(ASTNodes));
+    def->methods->items = NULL;
+    def->methods->count = 0;
 
     return node;
 }
@@ -183,7 +169,12 @@ void ast_class_add_field(struct ASTNode* class_node,
 {
     (void)ctx;
     struct ASTClassDef* def = &class_node->expr.class_def;
-    vec_push(&def->fields, &field);
+    size_t old = def->fields->count;
+    struct ASTVariable** arr = mgr_alloc(ctx->mem, (old + 1) * sizeof(struct ASTVariable*));
+    for (size_t i = 0; i < old; i++) arr[i] = def->fields->items ? def->fields->items[i] : NULL;
+    arr[old] = field;
+    def->fields->items = arr;
+    def->fields->count = old + 1;
 }
 
 // END
