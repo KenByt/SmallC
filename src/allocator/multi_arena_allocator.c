@@ -95,6 +95,17 @@ void* mgr_alloc(Manager* manager, size_t size) {
     return ptr;
 }
 
+size_t manager_total_allocated_bytes(const Manager* manager) {
+    if (!manager) return 0;
+
+    size_t total_bytes = 0;
+    for (size_t i = 0; i < manager->cursor; i++) {
+        total_bytes += manager->allocators[i].capacity;
+    }
+
+    return total_bytes;
+}
+
 void debug_manager_state(const Manager* manager) {
     if (!manager) return;
 

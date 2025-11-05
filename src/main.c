@@ -20,9 +20,15 @@ static struct ASTVariable* make_var(const char* name) {
 }
 
 int main(void) {
+    // Setup AST context with allocator manager
+    Manager mgr;
+    init_manager(&mgr);
+
+    struct ASTContext ctx = { .mem = &mgr };
+
     // --- Step 1. Forward declare class Point ---
     struct ASTVariable* point_decl_name = make_var("Point");
-    struct ASTNode* point_decl = ast_make_class(point_decl_name);
+    struct ASTNode* point_decl = ast_make_class(point_decl_name, &ctx);
     point_decl->flags |= AST_FLAG_FORWARD_DECL;
 
     // --- Step 2. Forward declare fn add(x, y); ---
@@ -33,12 +39,12 @@ int main(void) {
     add_decl_params[0] = x_decl;
     add_decl_params[1] = y_decl;
     struct ASTVariable* fn_add_decl_name = make_var("add");
-    struct ASTNode* fn_add_decl = ast_make_function(fn_add_decl_name, add_decl_params, 2, add_decl_body);
+    struct ASTNode* fn_add_decl = ast_make_function(fn_add_decl_name, add_decl_params, 2, add_decl_body, &ctx);
     fn_add_decl->flags |= AST_FLAG_FORWARD_DECL;
 
     // --- Step 3. Define class Point with two fields ---
     struct ASTVariable* point_name = make_var("Point");
-    struct ASTNode* point_class = ast_make_class(point_name);
+    struct ASTNode* point_class = ast_make_class(point_name, &ctx);
 
     struct ASTClassDef* point_def = &point_class->expr.class_def;
     struct ASTVariable* field_x = make_var("x");
@@ -51,13 +57,13 @@ int main(void) {
     struct ASTVariable* y = make_var("y");
     struct ASTVariable* z = make_var("z");
 
-    struct ASTNode* xnode = ast_make_variable(x->label);
-    struct ASTNode* ynode = ast_make_variable(y->label);
-    struct ASTNode* add_expr = ast_make_operator(AST_ADD, xnode, ynode);
+    struct ASTNode* xnode = ast_make_variable(x->label, &ctx);
+    struct ASTNode* ynode = ast_make_variable(y->label, &ctx);
+    struct ASTNode* add_expr = ast_make_operator(AST_ADD, xnode, ynode, &ctx);
 
     struct ASTVariable** zvars = malloc(sizeof(struct ASTVariable*));
     zvars[0] = z;
-    struct ASTNode* assign_z = ast_make_assignment(zvars, 1, add_expr);
+    struct ASTNode* assign_z = ast_make_assignment(zvars, 1, add_expr, &ctx);
 
     Body body_add;
     body_init(&body_add);
@@ -68,38 +74,38 @@ int main(void) {
     params_add[1] = y;
 
     struct ASTVariable* fn_add_name = make_var("add");
-    struct ASTNode* fn_add = ast_make_function(fn_add_name, params_add, 2, body_add);
+    struct ASTNode* fn_add = ast_make_function(fn_add_name, params_add, 2, body_add, &ctx);
 
     // --- Step 5. Define fn main() that instantiates Point and uses add ---
     struct ASTVariable* a = make_var("a");
     struct ASTVariable* b = make_var("b");
 
-    struct ASTNode* lit5 = ast_make_literal(5.0);
-    struct ASTNode* lit10 = ast_make_literal(10.0);
+    struct ASTNode* lit5 = ast_make_literal(5.0, &ctx);
+    struct ASTNode* lit10 = ast_make_literal(10.0, &ctx);
 
     struct ASTVariable** a_list = malloc(sizeof(struct ASTVariable*));
     a_list[0] = a;
-    struct ASTNode* asn_a = ast_make_assignment(a_list, 1, lit5);
+    struct ASTNode* asn_a = ast_make_assignment(a_list, 1, lit5, &ctx);
 
     struct ASTVariable** b_list = malloc(sizeof(struct ASTVariable*));
     b_list[0] = b;
-    struct ASTNode* asn_b = ast_make_assignment(b_list, 1, lit10);
+    struct ASTNode* asn_b = ast_make_assignment(b_list, 1, lit10, &ctx);
 
     struct ASTVariable* p = make_var("p");
     struct ASTVariable* point_ctor = make_var(point_name->label);
     struct ASTNode** ctor_args = malloc(2 * sizeof(struct ASTNode*));
-    ctor_args[0] = ast_make_variable(a->label);
-    ctor_args[1] = ast_make_variable(b->label);
-    struct ASTNode* call_point_ctor = ast_make_call(point_ctor, ctor_args, 2);
+    ctor_args[0] = ast_make_variable(a->label, &ctx);
+    ctor_args[1] = ast_make_variable(b->label, &ctx);
+    struct ASTNode* call_point_ctor = ast_make_call(point_ctor, ctor_args, 2, &ctx);
     struct ASTVariable** p_list = malloc(sizeof(struct ASTVariable*));
     p_list[0] = p;
-    struct ASTNode* asn_point = ast_make_assignment(p_list, 1, call_point_ctor);
+    struct ASTNode* asn_point = ast_make_assignment(p_list, 1, call_point_ctor, &ctx);
 
     struct ASTNode** add_args = malloc(2 * sizeof(struct ASTNode*));
-    add_args[0] = ast_make_variable(a->label);
-    add_args[1] = ast_make_variable(b->label);
+    add_args[0] = ast_make_variable(a->label, &ctx);
+    add_args[1] = ast_make_variable(b->label, &ctx);
     struct ASTVariable* fn_add_ref = make_var("add");
-    struct ASTNode* call_add = ast_make_call(fn_add_ref, add_args, 2);
+    struct ASTNode* call_add = ast_make_call(fn_add_ref, add_args, 2, &ctx);
 
     Body body_main;
     body_init(&body_main);
@@ -109,10 +115,10 @@ int main(void) {
     body_push(&body_main, call_add);
 
     struct ASTVariable* fn_main_name = make_var("main");
-    struct ASTNode* fn_main = ast_make_function(fn_main_name, NULL, 0, body_main);
+    struct ASTNode* fn_main = ast_make_function(fn_main_name, NULL, 0, body_main, &ctx);
 
     // --- Step 6. Create top-level ASTProgram ---
-    ASTProgram program;
+    ASTChain program;
     vec_init(&program, sizeof(struct ASTNode*));
     vec_push(&program, &point_decl);
     vec_push(&program, &fn_add_decl);
@@ -121,7 +127,7 @@ int main(void) {
     vec_push(&program, &fn_add);
 
     // --- Step 7. Run binder ---
-    struct BoundProgram bound = bind(&program);
+    struct BoundProgram bound = bind(&program, &ctx);
 
     // --- Step 8. Inspect results ---
     INFO("Program binding complete.");
@@ -135,11 +141,16 @@ int main(void) {
         printf("Function[%zu]: %s (%s, arity=%zu)\n",
                i, f->name, status, f->arrity);
     }
-
+    
+    INFO("AST allocated %zu bytes for %zu program nodes\n",
+       manager_total_allocated_bytes(&mgr),
+       program.count);
+       
     // --- Step 9. Cleanup ---
     vec_free(&program);
     vec_free(&bound.functions);
     vec_free(&bound.symbols);
-    free_manager(&bound.mem);
+
+    ast_free_ctx(&ctx);
     return 0;
 }

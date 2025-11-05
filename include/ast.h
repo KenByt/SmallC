@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include "memory/vector.h"
+#include "allocator/multi_arena_allocator.h"
 
 // typedef unsigned int size_t;
 
@@ -114,7 +115,11 @@ struct ASTNode {
     unsigned flags; // bitmask from ASTFlags
 };
 
-typedef struct Vector ASTProgram;
+typedef struct Vector ASTChain;
+
+struct ASTContext {
+    Manager* mem;
+};
 
 union ASTPassable { // Expressions that can be passed to calls, ifs, .... all expr \ func def
     struct ASTBinaryOp op_expr;
@@ -129,34 +134,39 @@ static inline void mark_flag(struct ASTNode* node, enum ASTFlags flag) {
     node->flags |= flag;
 }
 
-static inline struct ASTNode* ast_new(enum ASTExpressionType type);
+static inline struct ASTNode* ast_new(enum ASTExpressionType type, struct ASTContext* ctx);
 
-struct ASTNode* ast_make_literal(double value);
-struct ASTNode* ast_make_variable(const char* name);
+struct ASTNode* ast_make_literal(double value, struct ASTContext* ctx);
+struct ASTNode* ast_make_variable(const char* name, struct ASTContext* ctx);
 
 struct ASTNode* ast_make_operator(enum AST_BINARY_OPERATOR op,
                                   struct ASTNode* left,
-                                  struct ASTNode* right);
+                                  struct ASTNode* right,
+                                  struct ASTContext* ctx);
 
 struct ASTNode* ast_make_assignment(struct ASTVariable** vars, size_t var_count,
-                                    struct ASTNode* expr);
+                                    struct ASTNode* expr, struct ASTContext* ctx);
 
 struct ASTNode* ast_make_if(struct ASTNode* cond,
                             Body yes,
-                            Body no);
+                            Body no,
+                            struct ASTContext* ctx);
 
 struct ASTNode* ast_make_call(struct ASTVariable* fn,
                               struct ASTNode** args,
-                              size_t count);
+                              size_t count,
+                              struct ASTContext* ctx);
 
 struct ASTNode* ast_make_function(struct ASTVariable* name,
                                   struct ASTVariable** params,
                                   size_t param_count,
-                                  Body body);
+                                  Body body,
+                                  struct ASTContext* ctx);
 
-struct ASTNode* ast_make_class(struct ASTVariable* name);
+struct ASTNode* ast_make_class(struct ASTVariable* name, struct ASTContext* ctx);
 
 void ast_free(struct ASTNode* node);
+void ast_free_ctx(struct ASTContext* ctx);
 
 void body_init(Body* b);               // vec_init(b, sizeof(struct ASTNode*))
 void body_push(Body* b, struct ASTNode* n);

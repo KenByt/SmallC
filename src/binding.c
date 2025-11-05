@@ -338,12 +338,13 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
     }
 }
 
-struct BoundProgram bind(ASTProgram* nodes) { // ASTProgram := Vector<FunctionRef>
+struct BoundProgram bind(ASTChain* nodes, struct ASTContext* ast_ctx) { // ASTProgram := Vector<FunctionRef>
     struct BoundProgram result;
     struct Vector pending_calls;  // Vector<ASTCall*>
     struct Vector forward_decls;  // Vector<ForwardDecl>
 
-    init_manager(&result.mem); // Manager
+    result.mem = *ast_ctx->mem;
+
     vec_init(&result.functions, sizeof(struct FunctionRef)); // Vector<FunctionRef>
     vec_init(&result.symbols, sizeof(struct Symbol)); // Symbols bindings table: Vector<Symbol*>
 
@@ -395,7 +396,7 @@ struct BoundProgram bind(ASTProgram* nodes) { // ASTProgram := Vector<FunctionRe
             FATAL_ERR("Unresolved forward declaration: %s (type=%d)", name, missing->type);
         }
     }
-
+    
     vec_free(&forward_decls);
 
     return result;

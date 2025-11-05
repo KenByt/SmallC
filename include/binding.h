@@ -89,4 +89,4 @@ struct Symbol* lookup_sym(struct Vector* symtab, const char* label);
 struct FunctionRef* lookup_function(struct Vector* functions, const char* label);
 void assign_address(struct MemAddress* addr, struct BindContext* ctx);
 void bind_node(struct ASTNode* node, struct BindContext* ctx);
-struct BoundProgram bind(ASTProgram* nodes);
+struct BoundProgram bind(ASTChain* nodes, struct ASTContext* ast_ctx);
