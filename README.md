@@ -1,12 +1,15 @@
 # Compiler Project
 
-
 ## Roadmap
 - [X] Remove all mallocs in main as to be supported with shared manager from AST (binding is editing tree).
-
-
 - [ ] Add for loop in AST.
+- [ ] String interning.
+- [ ] Type system for variables
+- [X] Share offset counter among sub contexts. Also, propagate 
 
+commit: clarified data management for heap/stack/data, packed raw ptr to nodes into ASTNodes
+
+Would it make sense to share counters for offsets among the contexts? Resolution is still done locally so the subcontexts still have a use. Also, should I propagate symbols to subcontexts, while still keeping them separate so higher scopes access lower ones?
 
 - [ ] Add helpers for all binding/AST steps.
   - [ ] Abstract out vector methods (vec_init, vec_push, ...).
@@ -31,12 +34,15 @@
 
 
 
+## Memory notes
 
+Data section is global to BindingContext, static.
+Stack is reset for every function call and offsets operate independently because it isn't ADDRESSABLE.
+  We should keep track of the SIZE of the frame (total offset) so we can add alignment in codegen.
+  Don't need info about contents.
+Heap is process-wide, addressable.  
 
-
-
-
-
+There is a shared frame between functions and the outside scope. Also, parent relationships.
 
 ## Overview
 This repository contains the early infrastructure for a statically typed compiler written in C. The current focus is on building an abstract syntax tree (AST), binding identifiers to concrete storage locations, and managing compiler memory with arena allocators. A small driver program (`src/main.c`) manually assembles a sample program consisting of classes and functions to exercise the binder and illustrate how forward declarations are resolved.

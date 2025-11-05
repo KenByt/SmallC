@@ -214,6 +214,8 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                 bind_node(asn->expr, ctx);
             }
 
+            // Do not infer or propagate types here.
+
             break;
         }
 
@@ -238,11 +240,41 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             
             break;
         }
+        case AST_EXPR_WHILE: {
+            struct ASTWhileLoop* wl = &node->expr.while_loop;
+            // Evaluate condition in the same context
+            if (wl->condition) bind_node(wl->condition, ctx);
+            // Body gets a subcontext (new symbol table, shared frame)
+            struct BindContext body_ctx = new_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
+            if (wl->body) {
+                for (size_t i = 0; i < wl->body->count; i++) {
+                    struct ASTNode* n = wl->body->items[i];
+                    bind_node(n, &body_ctx);
+                }
+            }
+            break;
+        }
+        case AST_EXPR_FOR: {
+            struct ASTForLoop* fl = &node->expr.for_loop;
+            // Loop-local scope
+            struct BindContext loop_ctx = new_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
+            if (fl->init) bind_node(fl->init, &loop_ctx);
+            if (fl->condition) bind_node(fl->condition, &loop_ctx);
+            if (fl->body) {
+                for (size_t i = 0; i < fl->body->count; i++) {
+                    struct ASTNode* n = fl->body->items[i];
+                    bind_node(n, &loop_ctx);
+                }
+            }
+            if (fl->increment) bind_node(fl->increment, &loop_ctx);
+            break;
+        }
         
         case AST_EXPR_OPERATOR: {
             struct ASTBinaryOp* op = &node->expr.op_expr;
             bind_node(op->left, ctx);
             bind_node(op->right, ctx);
+            // Do not infer operator result types.
             break;
         }
         
@@ -376,6 +408,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             }
         case AST_EXPR_VARIABLE:
             node->flags |= AST_FLAG_LVALUE;
+            // Do not infer variable node type from symbols.
             break;
 
         default:
