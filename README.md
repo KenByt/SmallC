@@ -4,32 +4,6 @@
 ## Roadmap
 - [X] Remove all mallocs in main as to be supported with shared manager from AST (binding is editing tree).
 
-ast_var
-ast_var_array
-ast_assign1
-ast_binary
-ast_literal_f
-ast_call1
-ast_call2
-ast_class_with_fields
-body_make
-body_add_assign
-body_add_call
-program_init
-program_add
-compile_program
-program_free
-ast_ctx_init
-ast_ctx_free
-print_mem_usage
-dump_function_table
-debug_ast_stats
-dump_program_structure
-
-Relate memory manager to AST.
-Change AST.c, ast.h, binding.c, binding.h init funcs
-
-Commit: added manager_total_allocated_bytes
 
 - [ ] Add for loop in AST.
 
@@ -37,11 +11,11 @@ Commit: added manager_total_allocated_bytes
 - [ ] Add helpers for all binding/AST steps.
   - [ ] Abstract out vector methods (vec_init, vec_push, ...).
   - [ ] Helper: Init Program struct.
-  - [ ] make_func, make_var, init_program
-  - [ ] Everything in AST has to be built with Program.mem
+  - [X] make_func, make_var, init_program
+  - [X] Everything in AST has to be built with Program.mem
   - [X] Add return statement
   - [ ] In multi, unsafe_current_allocator doesn't have to be unsafe. can encapsulate error.
-  - [ ] Replace C errors with FATAL_ERR or ERR
+  - [X] Replace C errors with FATAL_ERR or ERR
   - [ ] Rules: class, func def does not return a value. not valid as a body where that flag is defined. raise fatal.
 
 - [ ] In mgr_alloc, handle cursor == 0 by assigning an initial arena, then always use the last arena (cursor - 1) to allocate.

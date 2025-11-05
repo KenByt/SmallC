@@ -68,8 +68,12 @@ struct ASTNode* ast_make_call(struct ASTVariable* fn,
                               struct ASTContext* ctx) {
     struct ASTNode* node = ast_new(AST_EXPR_CALL, ctx);
     node->expr.call.function = fn;
-    node->expr.call.args = args;
-    node->expr.call.arg_count = count;
+    vec_init(&node->expr.call.args, sizeof(struct ASTNode*));
+    for (size_t i = 0; i < count; i++) {
+        struct ASTNode* a = args ? args[i] : NULL;
+        if (a) vec_push(&node->expr.call.args, &a);
+    }
+    node->expr.call.arg_count = node->expr.call.args.count;
     return node;
 }
 
@@ -114,10 +118,7 @@ struct ASTNode* ast_make_class(struct ASTVariable* name,
 }
 
 struct ASTVariable** ast_make_variables(size_t n, struct ASTContext* ctx) {
-    struct ASTVariable** vars =  mgr_alloc(ctx->mem, n * sizeof(struct ASTVariable*));
-    // Correction: allocate pointers, not structs
-    (void)vars; // placeholder to avoid compiler warnings if logic changes
-    vars = mgr_alloc(ctx->mem, n * sizeof(struct ASTVariable*));
+    struct ASTVariable** vars = mgr_alloc(ctx->mem, n * sizeof(struct ASTVariable*));
     memset(vars, 0, n * sizeof(struct ASTVariable*));
     return vars;
 }

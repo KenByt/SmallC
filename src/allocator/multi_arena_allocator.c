@@ -68,6 +68,8 @@ void new_allocator(Manager* manager, size_t size) {
 }
 
 void* mgr_alloc(Manager* manager, size_t size) {
+    // debug_manager_state(manager);
+
     if (!manager || size == 0) return NULL;
 
     if (manager->cursor == 0) {

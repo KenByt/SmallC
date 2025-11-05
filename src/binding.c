@@ -19,6 +19,15 @@ struct Symbol* lookup_sym(struct Vector* symtab, const char* label) {
     return NULL;
 }
 
+struct Symbol* lookup_sym_ctx(struct BindContext* ctx, const char* label) {
+    for (struct BindContext* it = ctx; it != NULL; it = it->parent) {
+        if (!it->symbols) continue;
+        struct Symbol* found = lookup_sym(it->symbols, label);
+        if (found) return found;
+    }
+    return NULL;
+}
+
 static const char* node_name(const struct ASTNode* node) {
     if (!node) return NULL;
     switch (node->type) {
@@ -85,7 +94,13 @@ struct FunctionRef* lookup_function(struct Vector* functions, const char* label)
 
 void assign_stack(struct MemAddress* addr, struct BindContext* ctx) {
     addr->storage = STACK;
-    addr->addr.stack.offset = ctx->stack_cursor++;
+    if (!ctx->frame) {
+        FATAL_ERR("assign_stack used without a function frame");
+    }
+    addr->addr.stack.offset = ctx->frame->stack_cursor++;
+    if (ctx->frame->stack_cursor > ctx->frame->frame_size) {
+        ctx->frame->frame_size = ctx->frame->stack_cursor;
+    }
 }
 
 void assign_heap(struct MemAddress* addr, struct BindContext* ctx) {
@@ -117,16 +132,37 @@ void assign_address(struct MemAddress* addr, struct BindContext* ctx) {
 }
 
 static struct BindContext new_subcontext(struct BindContext* parent, enum BindingMode new_mode) {
-    struct BindContext sub = *parent; // copy everything (function table, etc.)
+    struct BindContext sub = *parent; // inherit all ptrs & cursors from parent
     sub.mode = new_mode;
 
-    // Each new context gets its own symbol table unless you want to share
     struct Vector* new_syms = mgr_alloc(parent->mem, sizeof(struct Vector));
+    // Each new context gets its own symbol table unless you want to share
     vec_init(new_syms, sizeof(struct Symbol));
+
     sub.symbols = new_syms;
+    sub.parent = parent;       // chain for lookup to outer scope
+    sub.frame = parent->frame; // share function frame for nested blocks
     sub.forward_decls = parent->forward_decls;
 
     return sub;
+}
+
+static struct BindContext new_function_context(struct BindContext* parent) {
+    struct BindContext fn = *parent; // inherit global/shared tables
+    fn.mode = BIND_MODE_FUNCTION_BODY;
+
+    struct Vector* new_syms = mgr_alloc(parent->mem, sizeof(struct Vector));
+    vec_init(new_syms, sizeof(struct Symbol));
+    fn.symbols = new_syms;
+    fn.parent = parent;
+
+    struct BindFrame* frame = mgr_alloc(parent->mem, sizeof(struct BindFrame));
+    frame->stack_cursor = 0;
+    frame->frame_size = 0;
+    fn.frame = frame;
+
+    fn.forward_decls = parent->forward_decls;
+    return fn;
 }
 
 void bind_node(struct ASTNode* node, struct BindContext* ctx) {
@@ -155,7 +191,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
 
             for (size_t i = 0; i < asn->var_count; i++) {
                 struct ASTVariable* var = asn->vars[i];
-                struct Symbol* sym = lookup_sym(ctx->symbols, var->label);
+                struct Symbol* sym = lookup_sym_ctx(ctx, var->label);
 
                 if (!sym) {
                     struct Symbol new_sym = { .var = var };
@@ -270,7 +306,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
             }
 
             // Create local scope for parameters and body
-            struct BindContext body_ctx = new_subcontext(ctx, BIND_MODE_FUNCTION_BODY);
+            struct BindContext body_ctx = new_function_context(ctx);
             VERBOSE_INFO("bind_node: body_ctx.symbols=%p", (void*)body_ctx.symbols);
 
             // assign addresses for each parameter
@@ -297,6 +333,7 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                  fn->param_count,
                  fn->body.count,
                  body_ctx.symbols->count);
+            VERBOSE_INFO("Function frame size for '%s' = %zu", fname, body_ctx.frame->frame_size);
             break;
         }
             
@@ -356,7 +393,11 @@ struct BoundProgram bind(ASTChain* nodes, struct ASTContext* ast_ctx) { // ASTPr
         .mode = BIND_MODE_GLOBAL,
         .functions = &result.functions,
         .symbols = &result.symbols,
-        .forward_decls = &forward_decls
+        .forward_decls = &forward_decls,
+        .parent = NULL,
+        .heap_cursor = 0,
+        .data_cursor = 0,
+        .frame = NULL
     };
     
     VERBOSE_INFO("bind(): nodes->count = %zu", nodes->count);

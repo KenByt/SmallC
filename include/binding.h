@@ -65,18 +65,30 @@ enum BindingMode { // BindingMode is only for SCOPES, use flags for when to push
     BIND_MODE_CONDITION,
 };
 
+struct BindFrame; // forward declaration
+
 struct BindContext {
     struct Manager* mem;
+    struct BindContext* parent; // lexical parent for chained lookup
+
     enum BindingMode mode;
     struct Vector* symbols;
     struct Vector* functions;
     struct Vector* forward_decls;
 
     const char* scope_label;
+    
+    // Data and heap are shared across contexts as a single address space
+    size_t heap_cursor; // process-wide (addressable)
+    size_t data_cursor; // program-wide (globals/static)
 
-    size_t heap_cursor;
-    size_t stack_cursor;
-    size_t data_cursor;
+    // Stack is per-function frame and not globally addressable
+    struct BindFrame* frame; // shared by all subcontexts within a function
+};
+
+struct BindFrame {
+    size_t stack_cursor; // next local slot
+    size_t frame_size;   // max used slots for alignment/codegen
 };
 
 struct BoundProgram {
@@ -86,6 +98,7 @@ struct BoundProgram {
 };
 
 struct Symbol* lookup_sym(struct Vector* symtab, const char* label);
+struct Symbol* lookup_sym_ctx(struct BindContext* ctx, const char* label);
 struct FunctionRef* lookup_function(struct Vector* functions, const char* label);
 void assign_address(struct MemAddress* addr, struct BindContext* ctx);
 void bind_node(struct ASTNode* node, struct BindContext* ctx);

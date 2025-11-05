@@ -15,12 +15,13 @@ struct MemAddress;
 struct FunctionRef;
 union ASTExpression;
 
-enum AST_BINARY_OPERATOR {
+enum AST_BINARY_OPERATOR { // assignment is semantically not an operator
     AST_ADD,
     AST_SUB,
     AST_MULT,
     AST_SHIFT_R,
-    AST_SHIFT_L
+    AST_SHIFT_L,
+    AST_GT, // greater-than
 };
 
 enum ASTExpressionType {
@@ -40,6 +41,16 @@ enum ASTFlags {
     AST_FLAG_LVALUE         = 1 << 1, // Can appear on LHS of assignment
     AST_FLAG_CONST_CONTEXT  = 1 << 2, // Inside constant evaluation
     AST_FLAG_FORWARD_DECL   = 1 << 3, // Marks forward declaration nodes
+};
+
+struct ASTNodes {
+    struct ASTNode** nodes;
+    size_t count;
+};
+
+struct ASTVariables {
+    struct ASTVariable* vars;
+    size_t count;
 };
 
 struct ASTLiteral {
@@ -71,9 +82,21 @@ struct ASTIf {
 
 struct ASTCall {
     struct ASTVariable* function;
-    struct ASTNode** args;
-    size_t arg_count;
+    struct Vector args;          // Vector<ASTNode*>
+    size_t arg_count;            // mirror of args.count for convenience
     struct FunctionRef* target;  // ← resolved during binding
+};
+
+struct ASTForLoop { // for (init; cond; incr) expr
+    struct ASTAssignment ass;
+    struct ASTBinaryOp* condition; // a > b
+    struct ASTNode* increment;
+    struct ASTNodes* nodes;
+};
+
+struct ASTWhileLoop { // an if statement with goto's after condition
+    struct ASTIf if_statement;
+    struct ASTNodes* nodes;
 };
 
 struct ASTFunctionDef {
