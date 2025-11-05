@@ -399,5 +399,10 @@ struct BoundProgram bind(ASTChain* nodes, struct ASTContext* ast_ctx) { // ASTPr
     
     vec_free(&forward_decls);
 
+    INFO("AST allocated %zu bytes, used %zu for %zu program nodes",
+        manager_total_allocated_bytes(&result.mem),
+        manager_total_used_bytes(&result.mem),
+        nodes->count);
+
     return result;
 }

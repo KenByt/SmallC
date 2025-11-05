@@ -17,6 +17,7 @@ void init_manager(Manager* manager);
 void new_allocator(Manager* manager, size_t size);
 void* mgr_alloc(Manager* manager, size_t size);
 size_t manager_total_allocated_bytes(const Manager* manager);
+size_t manager_total_used_bytes(const Manager* manager);
 void debug_manager_state(const Manager* manager);
 void free_manager(Manager* manager);
 

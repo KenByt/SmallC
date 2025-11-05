@@ -106,6 +106,14 @@ size_t manager_total_allocated_bytes(const Manager* manager) {
     return total_bytes;
 }
 
+size_t manager_total_used_bytes(const Manager* manager) {
+    size_t used = 0;
+    for (size_t i = 0; i < manager->cursor; i++) {
+        used += manager->allocators[i].cursor;
+    }
+    return used;
+}
+
 void debug_manager_state(const Manager* manager) {
     if (!manager) return;
 
