@@ -305,7 +305,8 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                         .index = ctx->functions->count,
                         .entry_offset = 0,
                         .arrity = fn->params ? fn->params->count : 0,
-                        .definition = NULL
+                        .definition = NULL,
+                        .local_symbols = NULL
                     };
                     vec_push(ctx->functions, &decl);
                     VERBOSE_INFO("Registered forward declaration for '%s', count now %zu",
@@ -332,7 +333,8 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                     .index = ctx->functions->count,
                     .entry_offset = 0,
                     .arrity = fn->params ? fn->params->count : 0,
-                    .definition = node
+                    .definition = node,
+                    .local_symbols = NULL  // Will be set below
                 };
                 vec_push(ctx->functions, &new_fn);
                 VERBOSE_INFO("bind_node: pushed new function '%s', count now %zu",
@@ -366,6 +368,10 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                     bind_node(stmt, &body_ctx);
                 }
             }
+
+            // Save the local symbol table in the FunctionRef
+            existing->local_symbols = body_ctx.symbols;
+
             INFO("Bound function '%s' (params=%zu, body=%zu, locals=%zu)",
                  fname,
                  fn->params ? fn->params->count : 0,
@@ -406,6 +412,30 @@ void bind_node(struct ASTNode* node, struct BindContext* ctx) {
                    cls->methods ? cls->methods->count : 0);
               break;
             }
+        case AST_EXPR_CALL: {
+            struct ASTCall* call = &node->expr.call;
+
+            // Bind arguments
+            if (call->args) {
+                for (size_t i = 0; i < call->args->count; i++) {
+                    bind_node(call->args->items[i], ctx);
+                }
+            }
+
+            // Try to resolve function immediately
+            call->target = lookup_function(ctx->functions, call->function->label);
+
+            if (!call->target) {
+                VERBOSE_INFO("Function '%s' not yet resolved, will retry in second pass",
+                            call->function->label);
+            } else {
+                VERBOSE_INFO("Resolved call to '%s' (arity=%zu)",
+                            call->function->label, call->target->arrity);
+            }
+
+            break;
+        }
+
         case AST_EXPR_VARIABLE:
             node->flags |= AST_FLAG_LVALUE;
             // Do not infer variable node type from symbols.

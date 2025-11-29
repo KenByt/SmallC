@@ -47,6 +47,7 @@ struct FunctionRef {
     size_t entry_offset; // enter at index + entry_offset
     size_t arrity;      // number of args
     struct ASTNode* definition; // NULL until resolved
+    struct Vector* local_symbols; // Function-local symbol table (params + locals)
 };
 
 struct ForwardDecl {

@@ -412,24 +412,17 @@ void codegen_node(struct ASTNode* node, struct BoundProgram* bound_program, stru
             // Mark function entry point (this should be stored in FunctionRef during a separate pass)
             VERBOSE_INFO("Function '%s' starts at bytecode offset %zu", fname, ctx->code->count);
 
-            // Create a local symbol table from function parameters
-            struct Vector local_syms;
-            vec_init(&local_syms, sizeof(struct Symbol));
+            // Use saved local symbol table from FunctionRef
+            struct FunctionRef* fn_ref = lookup_function(&ctx->bound_program->functions, fname);
+            struct Vector* saved_locals = (fn_ref && fn_ref->local_symbols) ? fn_ref->local_symbols : NULL;
 
-            if (fn->params) {
-                for (size_t i = 0; i < fn->params->count; i++) {
-                    struct ASTVariable* param = fn->params->items[i];
-                    if (param->addr) {
-                        struct Symbol sym = { .var = param, .addr = *param->addr };
-                        vec_push(&local_syms, &sym);
-                        VERBOSE_INFO("Added param '%s' to local symbols", param->label);
-                    }
-                }
+            if (!saved_locals) {
+                FATAL_ERR("Function '%s' has no saved local symbol table", fname);
             }
 
             // Save previous local symbols and set new ones
             struct Vector* prev_locals = ctx->local_symbols;
-            ctx->local_symbols = &local_syms;
+            ctx->local_symbols = saved_locals;
 
             // Generate function body
             if (fn->body) {
@@ -438,9 +431,8 @@ void codegen_node(struct ASTNode* node, struct BoundProgram* bound_program, stru
                 }
             }
 
-            // Restore previous local symbols
+            // Restore previous local symbols (don't free - owned by FunctionRef)
             ctx->local_symbols = prev_locals;
-            vec_free(&local_syms);
 
             // Emit implicit return at end of function
             emit(ctx, RET, 0, 0, 0);
