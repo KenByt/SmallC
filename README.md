@@ -4,7 +4,7 @@
 - [X] Remove all mallocs in main as to be supported with shared manager from AST (binding is editing tree).
 - [ ] Add for loop in AST.
 - [ ] String interning.
-- [ ] Type system for variables
+- [X] Type system for variables
 - [X] Share offset counter among sub contexts. Also, propagate 
 
 commit: clarified data management for heap/stack/data, packed raw ptr to nodes into ASTNodes
@@ -30,7 +30,6 @@ Would it make sense to share counters for offsets among the contexts? Resolution
 - [ ] Implement code generation, including tracking when expressions must produce values (e.g., assignments used inside conditions).
 - [ ] Add diagnostics for unresolved forward declarations after a full AST traversal.
 - [ ] Explore optimization passes (pruning)
-
 
 
 
