@@ -1,16 +1,17 @@
 # Compiler Project
 
+## About
+
+```
+A multi-stage compiler implementation in C featuring a complete pipeline from AST construction through semantic analysis to bytecode generation. The compiler employs arena-based memory allocation and a three-tier storage model (heap, stack, data) with support for forward declarations, lexical scoping, and a flexible type system including generics.
+```
+
 ## Roadmap
 - [X] Remove all mallocs in main as to be supported with shared manager from AST (binding is editing tree).
-- [ ] Add for loop in AST.
+- [ ] Loop in AST.
 - [ ] String interning.
 - [X] Type system for variables
 - [X] Share offset counter among sub contexts. Also, propagate 
-
-commit: clarified data management for heap/stack/data, packed raw ptr to nodes into ASTNodes
-
-Would it make sense to share counters for offsets among the contexts? Resolution is still done locally so the subcontexts still have a use. Also, should I propagate symbols to subcontexts, while still keeping them separate so higher scopes access lower ones?
-
 - [ ] Add helpers for all binding/AST steps.
   - [ ] Abstract out vector methods (vec_init, vec_push, ...).
   - [ ] Helper: Init Program struct.
@@ -31,8 +32,6 @@ Would it make sense to share counters for offsets among the contexts? Resolution
 - [ ] Add diagnostics for unresolved forward declarations after a full AST traversal.
 - [ ] Explore optimization passes (pruning)
 
-
-
 ## Memory notes
 
 Data section is global to BindingContext, static.
@@ -43,38 +42,12 @@ Heap is process-wide, addressable.
 
 There is a shared frame between functions and the outside scope. Also, parent relationships.
 
-## Overview
-This repository contains the early infrastructure for a statically typed compiler written in C. The current focus is on building an abstract syntax tree (AST), binding identifiers to concrete storage locations, and managing compiler memory with arena allocators. A small driver program (`src/main.c`) manually assembles a sample program consisting of classes and functions to exercise the binder and illustrate how forward declarations are resolved.
-
-The code base emphasizes clear separation between front-end data structures (AST nodes), semantic analysis (binding), and supporting utilities (allocators, dynamic arrays, debug logging). Even though parsing and code generation are still on the roadmap, the existing modules already provide a solid foundation for experimenting with language semantics and memory layout policies.
-
 ## Quick Start
 - Build the project: `make`
 - Run the demo driver: `./main`
 - Clean generated artifacts: `make clean`
 
 The executable constructs a toy program in memory, runs the binder on it, and prints verbose diagnostics that show how symbols, functions, and classes are resolved.
-
-## Project Layout
-```
-.
-|-- Makefile                    # Build rules (clang by default)
-|-- include/
-|   |-- allocator/              # Arena allocators exposed as headers
-|   |-- ast.h                   # AST node definitions and helpers
-|   |-- binding.h               # Binder interfaces and data structures
-|   |-- config.h                # Global configuration, logging macros
-|   `-- memory/                 # Generic containers (Vector)
-|-- src/
-|   |-- allocator/              # Allocator implementations
-|   |-- ast.c                   # AST construction helpers
-|   |-- binding.c               # Semantic binding pass
-|   |-- memory/                 # Vector implementation
-|   `-- main.c                  # Demo program that exercises the binder
-|-- build/                      # Generated object files (created by make)
-|-- main                        # Built executable (created by make)
-`-- run.log                     # Optional runtime logs (if present)
-```
 
 ## Architecture Overview
 - **AST construction (`include/ast.h`, `src/ast.c`)** – Provides helper functions to create typed AST nodes for literals, variables, binary operations, assignments, control flow, functions, and classes. Bodies are represented as vectors of node pointers (`Body`).
@@ -124,11 +97,3 @@ Function[1]: main (defined, arity=0)
   - `CFG_LINEAR_ALLOCATOR_DEFAULT_SIZE`, `MAX_FUNCTIONS`, and related constants define memory budgets.
   - `ASSERT`, `WARN`, `INFO`, and `FATAL_ERR` macros provide consistent diagnostics.
 - Adjust these values to tune allocator sizes, toggle tracing, or harden safety checks.
-
-## Extending the Compiler
-1. **Add new AST constructs** – Define the node shape in `ast.h`, implement a constructor in `ast.c`, and create helper functions to build bodies or expressions.
-2. **Teach the binder about the new construct** – Update `bind_node` in `src/binding.c` to handle the new `ASTExpressionType`, assign addresses or resolve references, and propagate flags as needed.
-3. **Allocate supporting storage** – If the new feature requires additional per-scope data, extend `BindContext` and leverage the arena manager for memory.
-4. **Expose tests or demos** – Modify `src/main.c` (or add new drivers) to cover the new behavior so that binder output remains easy to inspect.
-
-As parsing and code generation are implemented, the same pattern will apply: introduce the representation, make the binder aware of it, then consume the bound structures in downstream stages.
