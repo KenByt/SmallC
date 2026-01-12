@@ -1,4 +1,4 @@
-# Compiler Project
+# SmallC Compiler
 
 ## About
 
