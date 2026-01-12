@@ -2,9 +2,8 @@
 
 ## About
 
-```
-A multi-stage compiler implementation in C featuring a complete pipeline from AST construction through semantic analysis to bytecode generation. The compiler employs arena-based memory allocation and a three-tier storage model (heap, stack, data) with support for forward declarations, lexical scoping, and a flexible type system including generics.
-```
+A multi-stage compiler implementation in C featuring a complete pipeline from AST construction through semantic analysis to bytecode generation.
+The compiler employs arena-based memory allocation and a three-tier storage model (heap, stack, data) with support for forward declarations, lexical scoping, and a flexible type system including generics.
 
 ## Roadmap
 - [X] Remove all mallocs in main as to be supported with shared manager from AST (binding is editing tree).
